@@ -7,6 +7,7 @@ authors:
 format:
     dashboard:
         theme: minty
+        css: styles.css
 execute:
     echo: false
     warning: false
@@ -40,6 +41,17 @@ import pandas as pd
 import numpy as np
 import plotly.express as px
 import plotly.graph_objects as go
+import plotly.io as pio
+
+pio.templates["plotly_white"].layout.updatemenudefaults = dict(
+    font=dict(family="Arial", size=12),
+    bgcolor="white",
+    bordercolor="#CBD5E1",
+    borderwidth=1,
+    showactive=True
+)
+
+pio.templates.default = "plotly_white"
 
 df_us = pd.read_csv(
     "HOPEVI_All_Candidate_Neighborhoods.csv",
@@ -151,7 +163,7 @@ How does upward mobility vary within metropolitan areas, and where are the large
 
 **Metro Gap:** A tract's upward mobility minus the median upward mobility of its metropolitan area, measured in percentile points (pctl pts). Negative values indicate below-median mobility. Larger markers represent tracts in the bottom 10%.
 
-## Row {height="85%"}
+## Row {.tabset height="85%"}
 
 ### Mobility Gap vs. Metro Median
 
@@ -464,6 +476,10 @@ fig3.update_layout(
 fig3.show()
 ```
 
+### Takeaway 
+
+**Takeaway:** The tracts furthest below the metro median are concentrated in northern New Jersey, especially Newark, Paterson, and Irvington, roughly 18–27 points below the median. Note that some of the tracts are high income, but they are still below the metro median, which is even higher. 
+
 # Question 2
 
 ## Row {height="12%"}
@@ -765,6 +781,12 @@ fig.show()
 ```
 
 
+### Takeaway 
+
+**Takeaway:** Higher-poverty tracts have lower upward mobility (r = −0.55), but there's wide spread at every poverty level. The higher a tract's Black population share, the further it falls below its metro's median mobility (r = −0.53).    
+
+**Note:** Tracts with higher Black population shares tend to exhibit lower metro-relative upward mobility. This association **does not establish a causal relationship** and may reflect broader structural and socioeconomic disparities.
+
 # Question 3
 
 ## Row {height="12%"}
@@ -779,6 +801,7 @@ Income and rent changes are measured in percentages, while poverty rate changes 
 
 ### Geographic Distribution of Income Changes
 
+
 ```{python}
 import pandas as pd
 import numpy as np
@@ -787,9 +810,12 @@ import seaborn as sns
 import plotly.express as px
 import plotly.graph_objects as go
 
-# Calculate changes without restricting data to major metros
-def calculate_changes(data):
+CPI_2014 = 236.736
+CPI_2023 = 304.702
 
+INFLATION_FACTOR = CPI_2023 / CPI_2014
+
+def calculate_changes(data):
     data = data.copy()
 
     cols = [
@@ -809,15 +835,37 @@ def calculate_changes(data):
             errors="coerce"
         )
 
+    data["median_household_income_2010_real"] = (
+        data["median_household_income_2010"]
+        * INFLATION_FACTOR
+    )
+
+    data["median_rent_2010_real"] = (
+        data["median_rent_2010"]
+        * INFLATION_FACTOR
+    )
+
     data["income_change_2010_2020"] = (
         data["median_household_income_2020"]
-        - data["median_household_income_2010"]
+        - data["median_household_income_2010_real"]
     )
 
     data["income_pct_change"] = (
         data["income_change_2010_2020"]
-        / data["median_household_income_2010"].where(
-            data["median_household_income_2010"] > 0
+        / data["median_household_income_2010_real"].where(
+            data["median_household_income_2010_real"] > 0
+        )
+    ) * 100
+
+    data["median_rent_change"] = (
+        data["median_rent_2020"]
+        - data["median_rent_2010_real"]
+    )
+
+    data["rent_pct_change"] = (
+        data["median_rent_change"]
+        / data["median_rent_2010_real"].where(
+            data["median_rent_2010_real"] > 0
         )
     ) * 100
 
@@ -826,22 +874,9 @@ def calculate_changes(data):
         - data["poverty_rate_2010"]
     )
 
-    data["median_rent_change"] = (
-        data["median_rent_2020"]
-        - data["median_rent_2010"]
-    )
-
-    data["rent_pct_change"] = (
-        data["median_rent_change"]
-        / data["median_rent_2010"].where(
-            data["median_rent_2010"] > 0
-        )
-    ) * 100
-
     return data
 
 
-# Full national dataset from Overview
 q3_df = calculate_changes(df_us)
 
 q3_df["label"] = (
@@ -850,15 +885,12 @@ q3_df["label"] = (
     .fillna("Unnamed Tract")
 )
 
-# Preserve calculated variables for Q4
 df = calculate_changes(df)
 
-# Geographic data
 income_map_df = q3_df.dropna(
     subset=["lat", "lon", "income_pct_change", "state"]
 ).copy()
 
-# Aggregate national overview into 0.5-degree grids
 income_map_df["lat_grid"] = np.floor(
     income_map_df["lat"] * 2
 )
@@ -878,7 +910,6 @@ grid = income_map_df.groupby(
 
 fig = go.Figure()
 
-# National overview
 fig.add_trace(go.Scattermap(
     lat=grid["lat"],
     lon=grid["lon"],
@@ -896,18 +927,18 @@ fig.add_trace(go.Scattermap(
     customdata=grid["tract_count"],
 
     hovertemplate=(
-        "Median Income Change: %{marker.color:.1f}%<br>"
+        "Median Real Income Change: %{marker.color:.1f}%<br>"
         "Census Tracts: %{customdata}"
         "<extra></extra>"
     )
 ))
 
-# Individual state data
 states = sorted(income_map_df["state"].unique())
 
 for state in states:
-
-    d = income_map_df[income_map_df["state"] == state]
+    d = income_map_df[
+        income_map_df["state"] == state
+    ]
 
     fig.add_trace(go.Scattermap(
         lat=d["lat"],
@@ -925,20 +956,22 @@ for state in states:
         ),
 
         customdata=d[[
-            "median_household_income_2010",
+            "median_household_income_2010_real",
             "median_household_income_2020"
         ]].to_numpy(),
 
         hovertemplate=(
             "<b>%{text}</b><br>"
-            "Income (2010–14): $%{customdata[0]:,.0f}<br>"
-            "Income (2019–23): $%{customdata[1]:,.0f}<br>"
-            "Income Change: %{marker.color:.1f}%"
+            "Income (2010–14, in 2023 $): "
+            "$%{customdata[0]:,.0f}<br>"
+            "Income (2019–23): "
+            "$%{customdata[1]:,.0f}<br>"
+            "Real Income Change: "
+            "%{marker.color:.1f}%"
             "<extra></extra>"
         )
     ))
 
-# National overview dropdown
 buttons = [dict(
     label="National Overview",
     method="update",
@@ -955,10 +988,10 @@ buttons = [dict(
     ]
 )]
 
-# State dropdown
 for i, state in enumerate(states):
-
-    d = income_map_df[income_map_df["state"] == state]
+    d = income_map_df[
+        income_map_df["state"] == state
+    ]
 
     span = max(
         d["lat"].max() - d["lat"].min(),
@@ -1005,23 +1038,23 @@ fig.update_layout(
 
     coloraxis=dict(
         colorscale="RdBu",
-        cmin=-100,
-        cmax=100,
+        cmin=-50,
+        cmax=50,
 
         colorbar=dict(
             title=dict(
-                text="Income Change (%)",
+                text="Real Income Change (%)",
                 side="right"
             ),
 
-            tickvals=[-100, -50, 0, 50, 100],
+            tickvals=[-50, -25, 0, 25, 50],
 
             ticktext=[
-                "≤-100%",
-                "-50%",
+                "≤-50%",
+                "-25%",
                 "0%",
-                "+50%",
-                "≥+100%"
+                "+25%",
+                "≥+50%"
             ],
 
             thickness=16,
@@ -1266,29 +1299,41 @@ scatter_df = q3_df.dropna(
     subset=["poverty_rate_change", "rent_pct_change"]
 ).copy()
 
+scatter_df["nominal_rent_pct_change"] = (
+    (
+        scatter_df["median_rent_2020"]
+        - scatter_df["median_rent_2010"]
+    )
+    / scatter_df["median_rent_2010"].where(
+        scatter_df["median_rent_2010"] > 0
+    )
+) * 100
+
 fig = px.scatter(
     scatter_df,
     x="poverty_rate_change",
     y="rent_pct_change",
-
     render_mode="webgl",
     opacity=0.3,
-
     hover_name="label",
     hover_data=["state"],
-
     color_discrete_sequence=["#4682B4"],
-
     labels={
         "poverty_rate_change": "Poverty Rate Change (pp)",
-        "rent_pct_change": "Median Rent Change (%)"
+        "rent_pct_change": "Real Rent Change (%)"
     },
-
     template="plotly_white"
 )
 
 fig.update_traces(
-    marker=dict(size=4)
+    marker=dict(size=4),
+    hovertemplate=(
+        "<b>%{hovertext}</b><br>"
+        "State: %{customdata[0]}<br>"
+        "Poverty Rate Change: %{x:.1f} pp<br>"
+        "Rent Change: %{y:.1f}%"
+        "<extra></extra>"
+    )
 )
 
 fig.add_hline(
@@ -1304,17 +1349,50 @@ fig.add_vline(
 )
 
 fig.update_layout(
-    xaxis=dict(range=[-30, 30]),
-    yaxis=dict(range=[-50, 150]),
-
+    updatemenus=[dict(
+        buttons=[
+            dict(
+                label="Inflation-Adjusted",
+                method="update",
+                args=[
+                    {"y": [scatter_df["rent_pct_change"]]},
+                    {"yaxis.title.text": "Real Rent Change (%)"}
+                ]
+            ),
+            dict(
+                label="Not Inflation-Adjusted",
+                method="update",
+                args=[
+                    {"y": [scatter_df["nominal_rent_pct_change"]]},
+                    {"yaxis.title.text": "Nominal Rent Change (%)"}
+                ]
+            )
+        ],
+        direction="down",
+        x=0,
+        y=1.03,
+        xanchor="left",
+        yanchor="bottom"
+    )],
+    xaxis=dict(
+        range=[-30, 30],
+        automargin=True
+    ),
+    yaxis=dict(
+        range=[-50, 150],
+        automargin=True
+    ),
     showlegend=False,
-
-    margin=dict(l=65, r=30, t=30, b=50)
+    autosize=True,
+    margin=dict(l=65, r=30, t=60, b=50)
 )
 
-fig.show()
+fig.show(config={"responsive": True})
 ```
 
+### Takeaway 
+
+**Takeaway:** Median household income rose in nearly every part of the country between 2010–2014 and 2019–2023, with the largest gains concentrated in the West, especially along the Pacific coast and in the Mountain West. Declines were rare and scattered. Adjusted for inflation.  
 
 # Question 4
 
@@ -1466,6 +1544,20 @@ mobility_df = q4_df.dropna(
         "state"
     ]
 ).copy()
+
+# Fit the color range to where most tracts actually fall (5th–95th percentile)
+c_lo, c_hi = np.nanpercentile(
+    mobility_df["upward_mobility_rank"], [5, 95]
+)
+c_lo, c_hi = np.floor(c_lo), np.ceil(c_hi)
+c_mid = mobility_df["upward_mobility_rank"].median()
+
+tick_vals = np.linspace(c_lo, c_hi, 5)
+tick_text = (
+    [f"≤{c_lo:.0f}"]
+    + [f"{v:.0f}" for v in tick_vals[1:-1]]
+    + [f"≥{c_hi:.0f}"]
+)
 
 # National spatial aggregation
 mobility_df["lat_grid"] = np.floor(
@@ -1626,15 +1718,18 @@ fig.update_layout(
     ),
 
     coloraxis=dict(
-        colorscale="Blues",
-        cmin=0,
-        cmax=100,
+        colorscale="RdBu",  # red = below typical, blue = above
+        cmin=c_lo,
+        cmax=c_hi,
+        cmid=c_mid,  # white = median disadvantaged tract
 
         colorbar=dict(
             title=dict(
                 text="Upward Mobility (Percentile)",
                 side="right"
             ),
+            tickvals=tick_vals,
+            ticktext=tick_text,
             thickness=16,
             len=0.85
         )
@@ -1658,6 +1753,10 @@ fig.show()
 ```
 
 ### Poverty Rate Distribution by Candidate Status
+
+#### Row
+
+##### Column {width = "40%"}
 
 ```{python}
 fig = px.box(
@@ -1690,6 +1789,7 @@ fig.update_layout(
 fig.show()
 ```
 
+##### Column {width = "60%"}
 
 ```{python}
 x_columns = [
@@ -1745,17 +1845,39 @@ for col in x_columns:
     )
 
 fig3.update_layout(
+    title=None,
+    template="plotly_white",
+    autosize=True,
+
     updatemenus=[
         dict(
             buttons=buttons,
             direction="down",
-            x=0.1,
+            x=0,
+            y=1.04,
             xanchor="left",
-            y=1.15,
-            yanchor="top"
+            yanchor="bottom",
+            font=dict(size=12)
         )
-    ]
+    ],
+
+    legend=dict(
+        title_text="",
+        orientation="h",
+        x=0.5,
+        xanchor="center",
+        y=-0.18,
+        yanchor="top",
+        font=dict(size=12)
+    ),
+
+    margin=dict(l=55, r=20, t=65, b=100),
+
+    xaxis=dict(automargin=True),
+    yaxis=dict(automargin=True)
 )
+
+fig3.show(config={"responsive": True})
 
 fig3.add_hline(y=0, line_dash="dash")
 

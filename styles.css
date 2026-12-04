@@ -1,0 +1,73 @@
+body {
+    background: #f1f5f9;
+    font-family: "Segoe UI", Arial, sans-serif;
+    color: #334155;
+}
+
+.navbar {
+    background: #243b53 !important;
+    box-shadow: 0 2px 8px #00000015;
+}
+
+.navbar-brand {
+    font-size: 1.1rem;
+    font-weight: 600;
+}
+
+.navbar .nav-link {
+    color: #e2e8f0 !important;
+}
+
+.navbar .nav-link.active {
+    background: #ffffff18;
+    border-radius: 6px;
+    color: white !important;
+}
+
+.card {
+    border: 1px solid #e2e8f0;
+    border-radius: 12px;
+    box-shadow: 0 3px 12px #00000008;
+}
+
+.card-header {
+    background: white;
+    font-weight: 600;
+    color: #243b53;
+}
+
+.nav-tabs .nav-link {
+    color: #64748b;
+    font-weight: 500;
+}
+
+.nav-tabs .nav-link.active {
+    color: #243b53;
+    border-bottom: 3px solid #4682b4;
+}
+
+.card-body strong {
+    color: #243b53;
+}
+html.hidden {
+    display: block !important;
+    opacity: 0;
+}
+.updatemenu-item-rect[width="46"] {
+    width: 240px !important;
+}
+
+.updatemenu-header-group:has(.updatemenu-item-rect[width="46"])
+.updatemenu-header-arrow {
+    translate: 194px 0;
+}
+
+.js-plotly-plot:has(.updatemenu-header .updatemenu-item-rect[width="46"])
+clipPath[id^="updatemenus"] rect {
+    width: 246px !important;
+}
+
+.updatemenu-dropdown-button-group:has(.updatemenu-item-rect[width="46"])
+.scrollbar-vertical {
+    translate: 194px 0;
+}
